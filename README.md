@@ -82,24 +82,25 @@ swift build -c release
 sudo install -m 755 .build/release/yoink /usr/local/bin/yoink
 ```
 
-## Validation
+## Reviewing changes
 
-Run the isolated correctness checks with Python 3, zsh, and tmux installed:
+Use a separate worktree for review: editing files in the stowed checkout
+changes the live configuration immediately. Restow a package when adopting
+new helper files, before reloading its configuration. TPM installation uses
+a private server and cleans it up on success or failure; it does not create
+a temporary session in your working server.
 
-```sh
-python3 tests/correctness.py
-zsh -n zsh/.zshrc
-zsh -n zsh/.config/zsh/init-cache.zsh
-shellcheck scripts/install_tmux_plugins.sh
-```
+## Status-bar performance
 
-These checks exercise concurrent shell-cache writes and failed generation,
-and verify that TPM installation cleans up its private server on both success
-and failure. They do not install plugins or attach to your normal tmux server.
-The installer reads plugin declarations from your config on disk while using
-an isolated server, so it does not need to start a temporary session in your
-working server.
+The tmux package keeps the Kanagawa/Ukiyo theme's generated styles, then
+`status/configure` replaces its Git, battery, and attached-client jobs. Git
+uses one porcelain-v2 snapshot for the pane being displayed; battery uses one
+macOS query; client count and time use native tmux formats. tmux retains job
+output between refreshes, so these scripts need no separate disk cache.
+Agent status follows `@agent_popup_dir`, including a manually loaded review
+checkout. The override targets the theme paths used by this configuration;
+when changing theme/plugin installation paths, update and test it too.
 
-When reviewing changes, use a separate worktree: editing files in the stowed
-checkout changes the live configuration immediately. Restow the zsh package
-when adopting changes that add helper files, before opening a new shell.
+Restow the **tmux** package before adopting these changes, then source the tmux
+config. If the theme menu regenerates the status bar, source the config again
+to reapply the overrides. No installed theme files are patched.

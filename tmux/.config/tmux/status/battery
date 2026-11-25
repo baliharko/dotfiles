@@ -1,0 +1,4 @@
+#!/bin/sh
+# macOS dotfiles: one battery query, without the theme's option/state scans.
+pmset -g batt 2>/dev/null | awk '
+  match($0, /[0-9]+%/) { print "♥ " substr($0, RSTART, RLENGTH); exit }'

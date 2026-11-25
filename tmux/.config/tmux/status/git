@@ -1,0 +1,26 @@
+#!/bin/sh
+# tmux caches this job's output. One Git snapshot per refresh, for the pane
+# whose status is being drawn; no theme option lookups or duplicate scans.
+git -C "${1:-.}" --no-optional-locks status --porcelain=v2 --branch 2>/dev/null | awk '
+  /^# branch.head / { branch = substr($0, 15); next }
+  /^# branch.oid / { oid = substr($0, 14); next }
+  /^[12u?] / {
+    dirty = 1
+    if ($1 == "?") next
+    xy = $2
+    if ($1 == "u") { conflicts++; next }
+    if (xy ~ /A/) added++
+    if (xy ~ /M/) modified++
+    if (xy ~ /D/) deleted++
+  }
+  END {
+    if (branch == "") exit
+    if (branch == "(detached)") branch = substr(oid, 1, 7)
+    gsub(/#/, "##", branch)
+    printf "%s ", dirty ? "!" : "✓"
+    if (added) printf "%dA ", added
+    if (modified) printf "%dM ", modified
+    if (conflicts) printf "%dU ", conflicts
+    if (deleted) printf "%dD ", deleted
+    print branch
+  }'

@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Keep the theme's segment styles, replacing only the expensive jobs after
+# TPM has loaded it. No edits to the installed theme checkout are needed.
+set -eu
+DIR="${BASH_SOURCE[0]%/*}"
+plugins="${XDG_CONFIG_HOME:-$HOME/.config}/tmux/plugins"
+format="$(tmux show-option -gv status-right)"
+printf -v quoted_dir '%q' "$DIR"
+old="#($plugins/tmux-kanagawa/scripts/git.sh)"
+new="#($quoted_dir/git #{q:pane_current_path})"
+format=${format//"$old"/$new}
+old="#($plugins/tmux-kanagawa/scripts/attached_clients.sh)"
+new='#{session_attached} #{?#{==:#{session_attached},1},client,clients}'
+format=${format//"$old"/$new}
+old="#($plugins/tmux-kanagawa/scripts/battery.sh)"
+new="#($quoted_dir/battery)"
+format=${format//"$old"/$new}
+old="#($plugins/tmux-agent-popup/scripts/status)"
+# Follow whichever plugin checkout was loaded, including a review checkout.
+new='#(#{q:@agent_popup_dir}/scripts/status)'
+format=${format//"$old"/$new}
+tmux set-option -g status-right "$format"
