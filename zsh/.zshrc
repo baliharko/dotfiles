@@ -17,19 +17,23 @@ _zsh_init_cache="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/init.zsh"
   done
   [[ -n $stale ]] || return
 
-  mkdir -p "${_zsh_init_cache:h}"
-  (
+  source "$HOME/.config/zsh/init-cache.zsh"
+  _zsh_generate_init() {
+    local brew_env
     if [[ -x /opt/homebrew/bin/brew ]]; then
-      /opt/homebrew/bin/brew shellenv
-      eval "$(/opt/homebrew/bin/brew shellenv)"   # so the tools below resolve
+      brew_env="$(/opt/homebrew/bin/brew shellenv)" || return
+      print -r -- "$brew_env"
+      eval "$brew_env" || return   # so the tools below resolve
     fi
-    (( $+commands[starship] )) && starship init zsh
-    (( $+commands[zoxide]   )) && zoxide init zsh
-    (( $+commands[fzf]      )) && fzf --zsh   # ^R history, ^T files, M-c cd
-  ) >| "$_zsh_init_cache.new" && command mv -f "$_zsh_init_cache.new" "$_zsh_init_cache"
-  command rm -f "$_zsh_init_cache.new"
+    if (( $+commands[starship] )); then starship init zsh || return; fi
+    if (( $+commands[zoxide] )); then zoxide init zsh || return; fi
+    if (( $+commands[fzf] )); then fzf --zsh || return; fi
+    return 0
+  }
+  _zsh_write_init_cache "$_zsh_init_cache" _zsh_generate_init
+  unfunction _zsh_write_init_cache _zsh_generate_init
 }
-source "$_zsh_init_cache"
+[[ ! -r $_zsh_init_cache ]] || source "$_zsh_init_cache"
 unset _zsh_init_cache
 
 # brew's shellenv exports FPATH. If it reaches a child shell, oh-my-zsh there
@@ -64,7 +68,12 @@ plugins=(
 
 source "$ZSH/oh-my-zsh.sh"
 
-alias sd="cd ~ && cd \$(fd -t d | fzf)"
+sd() {
+  local selected
+  selected="$(cd -- "$HOME" && fd -t d | fzf)" || return
+  [[ -n $selected ]] || return 0
+  cd -- "$HOME/$selected"
+}
 alias pf="fzf --preview='bat --color=always {}' --bind shift-up:preview-page-up,shift-down:preview-page-down"
 alias ta="tmux attach"
 alias k='kubectl'

@@ -81,3 +81,25 @@ cd aerospace-yoink
 swift build -c release
 sudo install -m 755 .build/release/yoink /usr/local/bin/yoink
 ```
+
+## Validation
+
+Run the isolated correctness checks with Python 3, zsh, and tmux installed:
+
+```sh
+python3 tests/correctness.py
+zsh -n zsh/.zshrc
+zsh -n zsh/.config/zsh/init-cache.zsh
+shellcheck scripts/install_tmux_plugins.sh
+```
+
+These checks exercise concurrent shell-cache writes and failed generation,
+and verify that TPM installation cleans up its private server on both success
+and failure. They do not install plugins or attach to your normal tmux server.
+The installer reads plugin declarations from your config on disk while using
+an isolated server, so it does not need to start a temporary session in your
+working server.
+
+When reviewing changes, use a separate worktree: editing files in the stowed
+checkout changes the live configuration immediately. Restow the zsh package
+when adopting changes that add helper files, before opening a new shell.

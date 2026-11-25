@@ -36,9 +36,24 @@ if [ ! -x "$TPM_DIR/scripts/install_plugins.sh" ]; then
 fi
 
 echo "Installing tmux plugins via tpm..."
-tmux start-server
-tmux new-session -d -s __tpm-install 2>/dev/null || true
+# TPM reads plugin declarations from the config on disk. Give its tmux calls
+# a private server, without sourcing the live config or loading plugins.
+# Keep the Unix socket path short, even with macOS's long TMPDIR.
+install_dir="$(mktemp -d /tmp/dotfiles-tpm.XXXXXXXX)"
+install_socket="$install_dir/socket"
+cleanup() {
+  tmux -S "$install_socket" kill-server 2>/dev/null || true
+  rm -rf "$install_dir"
+}
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+tmux -S "$install_socket" -f /dev/null new-session -d -s install "sleep 3600"
+server_pid="$(tmux -S "$install_socket" display-message -p '#{pid}')"
+# Explicitly pass the private server to all tmux commands inside TPM.
+export TMUX="$install_socket,$server_pid,0"
+tmux -S "$install_socket" set-environment -g TMUX_PLUGIN_MANAGER_PATH "$TMUX_PLUGIN_MANAGER_PATH"
 "$TPM_DIR/scripts/install_plugins.sh"
-tmux kill-session -t __tpm-install 2>/dev/null || true
 
 echo "Done. Restart tmux or reload the config to pick up any new plugins."

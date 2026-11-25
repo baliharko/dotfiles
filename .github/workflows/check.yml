@@ -1,0 +1,13 @@
+name: Configuration checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  correctness:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y zsh tmux shellcheck
+      - run: zsh -n zsh/.zshrc && zsh -n zsh/.config/zsh/init-cache.zsh
+      - run: shellcheck scripts/install_tmux_plugins.sh
+      - run: python3 tests/correctness.py
