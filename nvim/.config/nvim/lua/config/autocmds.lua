@@ -27,17 +27,25 @@ vim.api.nvim_create_autocmd("BufWritePre", {
   desc = "gofmt Go files via gopls on save",
 })
 
--- 'autoread' is on by default, but Neovim only notices a changed file when
--- something triggers a check. Nudge it on the events where the file on disk
--- is most likely to have moved on without us.
-vim.api.nvim_create_autocmd({ "FocusGained", "BufEnter", "CursorHold", "TermClose", "TermLeave" }, {
+-- Normal editing only needs to check the current file. Checking every
+-- file on each short pause adds work as more files remain visible.
+vim.api.nvim_create_autocmd({ "BufEnter", "CursorHold" }, {
   group = augroup,
   callback = function(args)
-    if vim.bo[args.buf].buftype ~= "nofile" then
-      vim.cmd.checktime()
+    if vim.bo[args.buf].buftype == "" then
+      vim.cmd.checktime({ args = { tostring(args.buf) } })
     end
   end,
-  desc = "Check for files changed outside Neovim",
+  desc = "Check the current file for external edits",
+})
+
+-- Returning from another app or a terminal command may affect several files.
+vim.api.nvim_create_autocmd({ "FocusGained", "TermClose", "TermLeave" }, {
+  group = augroup,
+  callback = function()
+    vim.cmd.checktime()
+  end,
+  desc = "Check files after external work",
 })
 
 vim.api.nvim_create_autocmd("FileChangedShellPost", {

@@ -26,7 +26,8 @@ opt.number = true
 opt.relativenumber = true
 opt.numberwidth = 2
 opt.termguicolors = true
-opt.updatetime = 50
+-- Allow a short typing pause before CursorHold checks for external edits.
+opt.updatetime = 250
 opt.laststatus = 3
 -- Use the macOS clipboard even when Neovim runs inside tmux.
 if vim.fn.has("mac") == 1 then
