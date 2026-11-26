@@ -31,6 +31,36 @@ Afterwards: grant Karabiner-Elements and AeroSpace their permissions in System
 Settings, restore `~/.zshrc.work` on a work machine (see below), and open a
 new shell.
 
+## Dependencies and updates
+
+Install Xcode Command Line Tools before bootstrap (including Git, Swift, and
+Apple's clangd). The Brewfile supplies the managed CLI tools, including htop.
+Neovim uses `/usr/bin/clangd`; Mason manages the other configured language
+servers. Buffer completion is supplied by the pinned `cmp-buffer` dependency.
+
+NVM and SDKMAN are optional, separately installed integrations. NVM is detected
+at `~/.nvm/nvm.sh` or `/opt/homebrew/opt/nvm/nvm.sh`; SDKMAN at
+`~/.sdkman/bin/sdkman-init.sh`. Wrappers are only enabled when their loader is
+present. Without them, Node/Java commands resolve normally through PATH.
+Install the Node/JDK versions needed by your projects and language servers
+separately. No private `.zshenv` is required for the managed interactive shell's
+Homebrew setup; machine-specific environment settings remain your responsibility.
+
+Bootstrap installs missing dependencies but keeps existing shell-plugin and
+yoink checkouts at their current revisions. To explicitly pull those sources:
+
+```sh
+./install.sh --update-sources --yoink
+# Or update only the two custom shell plugins:
+./scripts/install_zsh_dependencies.sh --update-sources
+```
+
+`--update-sources` does not update Homebrew packages, oh-my-zsh itself, TPM
+plugins, or Neovim plugins. Those retain their own update commands. Yoink is
+only pulled when its installation is selected; `--no-yoink` skips it entirely.
+Even without pulling, selecting yoink still builds and installs its current
+checkout. Source updates use fast-forward-only pulls and stop on Git errors.
+
 ## Work-specific shell config
 
 This repo is public, so anything tied to work (AWS profiles, cluster and

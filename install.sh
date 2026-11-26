@@ -3,9 +3,10 @@
 # Bootstrap this dotfiles repo on a fresh (or existing) Apple Silicon Mac.
 # Idempotent: safe to re-run at any time.
 #
-# Usage: ./install.sh [--yoink | --no-yoink]
+# Usage: ./install.sh [--yoink | --no-yoink] [--update-sources]
 #   --yoink     build and install aerospace-yoink without asking
 #   --no-yoink  skip aerospace-yoink
+#   --update-sources  pull existing shell-plugin and selected yoink checkouts
 
 set -euo pipefail
 
@@ -14,6 +15,7 @@ PACKAGES=(aerospace ghostty htop karabiner nvim opencode tmux zsh)
 BACKUP_DIR="$HOME/.dotfiles-backup/$(date +%Y%m%d-%H%M%S)"
 BACKUP_USED=0
 YOINK_MODE="ask" # ask | yes | no
+UPDATE_SOURCES=0
 
 log() {
   echo "==> $*"
@@ -27,12 +29,13 @@ require_cmd() {
 }
 
 usage() {
-  sed -n '3,8p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '3,9p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 parse_args() {
   while [ $# -gt 0 ]; do
     case "$1" in
+      --update-sources) UPDATE_SOURCES=1 ;;
       --yoink) YOINK_MODE="yes" ;;
       --no-yoink) YOINK_MODE="no" ;;
       -h|--help) usage; exit 0 ;;
@@ -141,8 +144,12 @@ maybe_install_yoink() {
   local src_dir="$HOME/dev/aerospace-yoink"
   local binary="$src_dir/.build/release/yoink"
   if [ -d "$src_dir/.git" ]; then
-    log "Updating aerospace-yoink..."
-    git -C "$src_dir" pull --ff-only
+    if [ "$UPDATE_SOURCES" -eq 1 ]; then
+      log "Updating aerospace-yoink..."
+      git -C "$src_dir" pull --ff-only
+    else
+      log "Using existing aerospace-yoink checkout (use --update-sources to update)."
+    fi
   elif [ -d "$src_dir" ]; then
     echo "Skipping clone: $src_dir exists but is not a git repo" >&2
   else
@@ -182,7 +189,11 @@ main() {
   ensure_homebrew
   install_packages
   stow_packages
-  bash "$REPO_DIR/scripts/install_zsh_dependencies.sh"
+  if [ "$UPDATE_SOURCES" -eq 1 ]; then
+    bash "$REPO_DIR/scripts/install_zsh_dependencies.sh" --update-sources
+  else
+    bash "$REPO_DIR/scripts/install_zsh_dependencies.sh"
+  fi
   bash "$REPO_DIR/scripts/install_tmux_plugins.sh"
   maybe_install_yoink
   print_summary

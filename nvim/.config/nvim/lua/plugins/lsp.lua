@@ -23,6 +23,7 @@ return {
     event = "InsertEnter",
     dependencies = {
       "hrsh7th/cmp-nvim-lsp",
+      "hrsh7th/cmp-buffer",
       "saadparwaiz1/cmp_luasnip",
       "L3MON4D3/LuaSnip",
     },
@@ -54,7 +55,7 @@ return {
       "hrsh7th/cmp-nvim-lsp",
     },
     config = function()
-      local servers = { "clangd", "gopls", "rust_analyzer", "eslint", "lua_ls", "kotlin_language_server" }
+      local servers = { "gopls", "rust_analyzer", "eslint", "lua_ls", "kotlin_language_server" }
 
       vim.diagnostic.config({
         float = { border = "rounded" },
@@ -63,6 +64,7 @@ return {
       require("mason").setup()
       require("mason-lspconfig").setup({
         ensure_installed = servers,
+        automatic_enable = false, -- Enable explicitly after applying our configs.
       })
 
       local capabilities = require("cmp_nvim_lsp").default_capabilities()
@@ -136,6 +138,7 @@ return {
       })
 
       vim.lsp.enable(servers)
+      vim.lsp.enable("clangd") -- Supplied by Xcode Command Line Tools, not Mason.
     end,
   },
   {

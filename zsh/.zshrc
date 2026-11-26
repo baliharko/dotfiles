@@ -104,16 +104,26 @@ dr() {
     docker system prune -a --volumes --force;
 }
 
-# Function to initialize nvm and bash completions
-load_nvm() {
-  [ -s "/opt/homebrew/opt/nvm/nvm.sh" ] && \. "/opt/homebrew/opt/nvm/nvm.sh"
-  [ -s "/opt/homebrew/opt/nvm/etc/bash_completion.d/nvm" ] && \. "/opt/homebrew/opt/nvm/etc/bash_completion.d/nvm"
-}
-
-# Lazy load nvm when any of these commands are called
-for cmd in nvm node npm npx; do
-  lazyload $cmd load_nvm
-done
+# Optional NVM: support both its standard installation and Homebrew.
+# Only wrap commands when a loader exists; otherwise preserve normal PATH lookup.
+if [[ -s "$NVM_DIR/nvm.sh" || -s /opt/homebrew/opt/nvm/nvm.sh ]]; then
+  load_nvm() {
+    unset -f nvm node npm npx 2>/dev/null
+    if [[ -s "$NVM_DIR/nvm.sh" ]]; then
+      source "$NVM_DIR/nvm.sh"
+    else
+      source /opt/homebrew/opt/nvm/nvm.sh
+    fi
+    if [[ -s "$NVM_DIR/bash_completion" ]]; then
+      source "$NVM_DIR/bash_completion"
+    elif [[ -s /opt/homebrew/opt/nvm/etc/bash_completion.d/nvm ]]; then
+      source /opt/homebrew/opt/nvm/etc/bash_completion.d/nvm
+    fi
+  }
+  for cmd in nvm node npm npx; do
+    lazyload $cmd load_nvm
+  done
+fi
 
 if command -v colima >/dev/null 2>&1; then
   export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
@@ -161,13 +171,15 @@ export PATH="$HOME/.local/bin:$PATH"
 
 # Lazy-load SDKMAN — its init script costs ~300-500ms. Same pattern as nvm above.
 export SDKMAN_DIR="$HOME/.sdkman"
-load_sdkman() {
-  unset -f sdk java javac jar 2>/dev/null
-  [[ -s "$SDKMAN_DIR/bin/sdkman-init.sh" ]] && source "$SDKMAN_DIR/bin/sdkman-init.sh"
-}
-for cmd in sdk java javac jar; do
-  lazyload $cmd load_sdkman
-done
+if [[ -s "$SDKMAN_DIR/bin/sdkman-init.sh" ]]; then
+  load_sdkman() {
+    unset -f sdk java javac jar 2>/dev/null
+    source "$SDKMAN_DIR/bin/sdkman-init.sh"
+  }
+  for cmd in sdk java javac jar; do
+    lazyload $cmd load_sdkman
+  done
+fi
 
 # Work-specific config (profiles, cluster names) lives outside this public repo.
 [[ -r ~/.zshrc.work ]] && source ~/.zshrc.work
