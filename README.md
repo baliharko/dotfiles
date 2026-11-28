@@ -20,7 +20,9 @@ cd ~/dotfiles
    Mono Nerd Font). Apps that were installed manually are adopted by brew
    instead of failing.
 3. Stows all packages. Any pre-existing file in the way is moved to
-   `~/.dotfiles-backup/<timestamp>/` — nothing is merged or overwritten in place.
+   `~/.dotfiles-backup/<timestamp>.<unique suffix>/` — nothing is merged or overwritten in place.
+   Conflicting parent files and foreign directory symlinks are backed up as
+   whole entries; files behind a foreign symlink are left untouched.
 4. Sets up oh-my-zsh (official installer, unattended, never touches the stowed
    `.zshrc`) and its plugins (`scripts/install_zsh_dependencies.sh`).
 5. Installs tpm and the tmux plugins (`scripts/install_tmux_plugins.sh`).

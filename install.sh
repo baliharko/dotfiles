@@ -12,7 +12,7 @@ set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PACKAGES=(aerospace ghostty htop karabiner nvim opencode tmux zsh)
-BACKUP_DIR="$HOME/.dotfiles-backup/$(date +%Y%m%d-%H%M%S)"
+BACKUP_DIR=''
 BACKUP_USED=0
 YOINK_MODE="ask" # ask | yes | no
 UPDATE_SOURCES=0
@@ -85,34 +85,46 @@ install_packages() {
   require_cmd tmux
 }
 
-# Move any real file (or foreign symlink) out of the way so stow can link.
-# Symlinks that already resolve into this repo are left alone.
+# Inspect parents before children. Never follow a foreign directory symlink
+# and move files out of its target: back up the link itself instead.
 backup_conflicts() {
-  local pkg=$1 src rel target resolved
-  while IFS= read -r src; do
+  local pkg=$1 src rel target resolved expected
+  while IFS= read -r -d '' src; do
     rel="${src#"$REPO_DIR/$pkg/"}"
     target="$HOME/$rel"
     if [ -e "$target" ] || [ -L "$target" ]; then
       resolved="$(readlink -f "$target" 2>/dev/null || true)"
-      case "$resolved" in
-        "$REPO_DIR"/*) continue ;;
-      esac
+      expected="$(readlink -f "$src")"
+      # Stow owns relative links, including folded directories. It rejects
+      # absolute links even to the correct source: back those up and relink.
+      if [ "$resolved" = "$expected" ]; then
+        if [ ! -L "$target" ]; then continue; fi
+        case "$(readlink "$target")" in /*) ;; *) continue ;; esac
+      fi
+      # Merge real directories; files and symlinks are owned as whole entries.
+      if [ -d "$src" ] && [ ! -L "$src" ] &&
+         [ -d "$target" ] && [ ! -L "$target" ]; then
+        continue
+      fi
+      if [ -z "$BACKUP_DIR" ]; then
+        mkdir -p "$HOME/.dotfiles-backup"
+        BACKUP_DIR="$(mktemp -d "$HOME/.dotfiles-backup/$(date +%Y%m%d-%H%M%S).XXXXXX")"
+      fi
       mkdir -p "$BACKUP_DIR/$(dirname "$rel")"
       mv "$target" "$BACKUP_DIR/$rel"
       BACKUP_USED=1
       echo "    backed up: ~/$rel"
     fi
-  done < <(find "$REPO_DIR/$pkg" -type f -not -name .DS_Store)
+  done < <(find "$REPO_DIR/$pkg" -mindepth 1 -not -name .DS_Store -print0)
 }
 
 stow_packages() {
   log "Stowing packages: ${PACKAGES[*]}"
-  # Pre-create ~/.config so stow links package subdirs instead of folding
-  # ~/.config itself into a symlink pointing at the repo.
-  mkdir -p "$HOME/.config"
   local pkg
   for pkg in "${PACKAGES[@]}"; do
     backup_conflicts "$pkg"
+    # Only create this after backing up any conflicting file or foreign link.
+    mkdir -p "$HOME/.config"
     # --no-folding: link files individually instead of symlinking whole
     # directories, so runtime files (tmux plugins, karabiner backups)
     # land outside the repo.

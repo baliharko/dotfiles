@@ -38,8 +38,3 @@ opt.guicursor = ""
 
 opt.fillchars = { eob = " " }
 opt.signcolumn = "yes:1"
-
-local fzf_path = "/opt/homebrew/opt/fzf"
-if vim.fn.isdirectory(fzf_path) == 1 then
-  vim.opt.rtp:append(fzf_path)
-end
