@@ -79,7 +79,7 @@ alias ta="tmux attach"
 alias k='kubectl'
 
 bindkey -v
-bindkey "^r^r" history-incremental-search-backward
+# Leave Ctrl-R to fzf: a double-Ctrl-R binding delays the single key.
 bindkey "^s^s" history-incremental-search-forward
 
 lazyload() {
