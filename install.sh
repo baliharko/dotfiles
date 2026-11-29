@@ -11,7 +11,7 @@
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PACKAGES=(aerospace ghostty htop karabiner nvim opencode tmux zsh)
+PACKAGES=(aerospace ghostty karabiner nvim opencode tmux zsh)
 BACKUP_DIR=''
 BACKUP_USED=0
 YOINK_MODE="ask" # ask | yes | no
@@ -61,13 +61,16 @@ require_macos() {
 }
 
 ensure_homebrew() {
+  local installer shellenv
   if [ -x /opt/homebrew/bin/brew ]; then
     log "Homebrew already installed."
   else
     log "Installing Homebrew..."
-    /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+    installer="$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+    /bin/bash -c "$installer"
   fi
-  eval "$(/opt/homebrew/bin/brew shellenv)"
+  shellenv="$(/opt/homebrew/bin/brew shellenv)"
+  eval "$shellenv"
 }
 
 install_packages() {

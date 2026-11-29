@@ -48,8 +48,9 @@ echo "Using ZSH directory: $ZSH_DIR"
 if [ ! -d "$ZSH_DIR" ]; then
   echo "Installing oh-my-zsh via the official installer..."
   # --keep-zshrc: never replace ~/.zshrc (it is a stow symlink into this repo).
+  installer="$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"
   RUNZSH=no CHSH=no KEEP_ZSHRC=yes \
-    sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" \
+    sh -c "$installer" \
     "" --unattended --keep-zshrc
 else
   echo "oh-my-zsh already present."
