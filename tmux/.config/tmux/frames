@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""Lay out bordered tmux floats, pruning a split when either child closes."""
+import json
+import subprocess
+import sys
+
+
+def tmux(*args):
+    return subprocess.check_output(["tmux", *map(str, args)], text=True).rstrip("\n")
+
+
+def prune(node, live):
+    if isinstance(node, str):
+        return node if node in live else None
+    axis, first, second = node
+    first, second = prune(first, live), prune(second, live)
+    return [axis, first, second] if first and second else first or second
+
+
+def panes(node):
+    if isinstance(node, str):
+        yield node
+    else:
+        yield from panes(node[1])
+        yield from panes(node[2])
+
+
+def replace(node, pane, split):
+    if isinstance(node, str):
+        return split if node == pane else node
+    axis, first, second = node
+    return [axis, replace(first, pane, split), replace(second, pane, split)]
+
+
+def frame_positions(node, x, y, width, height):
+    if isinstance(node, str):
+        yield node, (x, y, width, height)
+        return
+    axis, first, second = node
+    if axis == "rows":
+        half = height // 2
+        yield from frame_positions(first, x, y, width, half)
+        yield from frame_positions(second, x, y + half, width, height - half)
+    else:
+        half = (width - 1) // 2
+        yield from frame_positions(first, x, y, half, height)
+        yield from frame_positions(second, x + half + 1, y, width - half - 1, height)
+
+
+def geometry_changes(tree, w, h, previous):
+    commands = []
+    positions = list(frame_positions(tree, 0, 0, w, h))
+    if not isinstance(tree, str) and any(min(rect[2:]) < 3 for _, rect in positions):
+        # No room for one content cell and two borders. tmux clips the
+        # frames until the next resize; keep the logical split tree intact.
+        return []
+    for pane, rect in positions:
+        old = previous.get(pane)
+        x, y, width, height = rect
+        if old is None or rect[2:] != old[2:]:
+            commands.append(["resize-pane", "-t", pane, "-x", width, "-y", height])
+        if old is None or rect[:2] != old[:2]:
+            commands.append(["move-pane", "-t", pane, "-X", x, "-Y", y])
+    return commands
+
+
+def close_plan(tree, w, h):
+    # Cache the next resize in tmux so a close hook can redraw immediately.
+    current = dict(frame_positions(tree, 0, 0, w, h))
+    branches = []
+    for pane in current:
+        remaining = prune(tree, current.keys() - {pane})
+        if not remaining:
+            continue
+        commands = geometry_changes(remaining, w, h, {} if isinstance(remaining, str) else current)
+        if isinstance(remaining, str):
+            commands.insert(0, ["set-option", "-p", "-t", remaining, "pane-border-lines", "none"])
+        if not commands:
+            continue
+        body = " ; ".join(" ".join(map(str, cmd)) for cmd in commands)
+        missing = "#{!:#{m:* %s *, #{P:#{pane_id} }}}" % pane
+        branches.append(f"if-shell -F '{missing}' {{ {body} }}")
+    return " ; ".join(branches)
+
+
+def focus(tree, current, pane, direction):
+    if tree is None or pane not in panes(tree):
+        tmux("select-pane", "-t", pane, "-" + direction)
+        return
+    horizontal = direction in ("L", "R")
+    forward = direction in ("R", "D")
+
+    def edges(target):
+        x, y, width, height = current[target]
+        if not horizontal:
+            x, y, width, height = y, x, height, width
+        start, end = (x, x + width) if forward else (-x - width, -x)
+        return start, end, y, y + height
+
+    _, end, low, high = edges(pane)
+    candidates = []
+    for target in panes(tree):
+        if target == pane:
+            continue
+        start, _, near, far = edges(target)
+        overlap = min(high, far) - max(low, near)
+        if overlap > 0:
+            # Prefer the nearest facing edge. Wrap at the window boundary.
+            candidates.append((start < end, start, -overlap, near, target))
+    if candidates:
+        tmux("select-pane", "-t", min(candidates)[-1])
+
+
+def add_backing(pane, floating, horizontal):
+    # A real tiled root lets tmux shrink the window before clamping floats.
+    # The empty backing pane runs no process.
+    if pane in floating:
+        tmux("join-pane", "-s", pane, "-t", pane)
+    backing = tmux("split-window", "-d", "-P", "-F", "#{pane_id}", "-t", pane,
+                   "-l", 1, "-h" if horizontal else "-v", "")
+    tmux("set-option", "-p", "-t", backing, "@frame_backing", "1", ";",
+         "break-pane", "-W", "-s", pane)
+    return backing
+
+
+def main(action, window=None, *args):
+    if action == "reap":
+        # kill-pane can target a background window. Compare pane IDs instead
+        # of trusting the active window or counting unrelated popup panes.
+        windows = tmux("list-windows", "-a", "-f", "#{@frame_tree}", "-F",
+                       "#{window_id}\t#{@frame_tree}\t#{P:#{pane_id} }")
+        for row in set(windows.splitlines()):
+            target, saved_tree, ids = row.split("\t")
+            if set(panes(json.loads(saved_tree))) - set(ids.split()):
+                main("close", target)
+        return
+    saved = tmux("show-options", "-wqv", "-t", window, "@frame_tree")
+    listing = tmux("list-panes", "-t", window, "-F",
+                   "#{pane_id} #{pane_left} #{pane_top} #{pane_width} #{pane_height} #{pane-border-lines} #{window_width} #{window_height} #{pane_floating_flag} #{?@frame_backing,1,0}")
+    current = {}
+    floating = set()
+    backing = None
+    border_lines = {}
+    for line in listing.splitlines():
+        pane, left, top, width, height, lines, window_width, window_height, is_float, is_backing = line.split()
+        if is_float == "1":
+            floating.add(pane)
+        if is_backing == "1":
+            backing = pane
+        # tmux reports content bounds. Our rectangles include the border.
+        border_lines[pane] = lines
+        border = int(lines != "none")
+        current[pane] = (int(left) - border, int(top) - border,
+                         int(width) + 2 * border, int(height) + 2 * border)
+    live = set(current)
+    tree = prune(json.loads(saved), live) if saved else None
+    if action == "focus":
+        focus(tree, current, *args)
+        return
+    w, h = int(window_width), int(window_height)
+    child = None
+    if action == "split":
+        pane, axis = args
+        if tree is None and live == {pane}:
+            tree = pane
+        if tree is None or pane not in panes(tree):
+            tmux("split-window", "-v" if axis == "rows" else "-h",
+                 "-t", pane, "-c", "#{pane_current_path}")
+            return
+        tree = replace(tree, pane, [axis, pane, "new"])
+        positions = dict(frame_positions(tree, 0, 0, w, h))
+        x, y, width, height = positions["new"]
+        if min(width, height, *positions[pane][2:]) < 3:
+            tmux("display-message", "Pane is too small to split")
+            return
+        if backing is None:
+            backing = add_backing(pane, floating, axis == "columns")
+            current.pop(pane, None)
+        child = tmux("new-pane", "-P", "-F", "#{pane_id}", "-t", pane,
+                     "-c", "#{pane_current_path}", "-B", "single", "-X", x, "-Y", y, "-x", width, "-y", height)
+        tree = replace(tree, "new", child)
+    encoded = json.dumps(tree) if tree else ""
+    if action == "close" and encoded == saved and not (backing and live == {backing}):
+        return
+    commands = []
+    if isinstance(tree, str):
+        if backing:
+            # Swap the running shell into the tiled slot, then remove the
+            # empty pane. The surviving shell keeps its ID and process.
+            commands.extend([["swap-pane", "-d", "-s", tree, "-t", backing],
+                             ["kill-pane", "-t", backing]])
+        elif tree in floating:
+            commands.append(["join-pane", "-s", tree, "-t", tree])
+        commands.append(["set-option", "-p", "-t", tree, "pane-border-lines", "none"])
+    elif tree:
+        if backing is None:
+            # Upgrade a split layout created before the tiled backing existed.
+            original = next(panes(tree))
+            backing = add_backing(original, floating, w >= h)
+            current.pop(original, None)
+        lines = "single"
+        for target in panes(tree):
+            # Changing border thickness shifts the content origin. Reapply both
+            # outer position and size even if the old outer origin was correct.
+            if border_lines.get(target) != lines:
+                current.pop(target, None)
+            commands.append(["set-option", "-p", "-t", target, "pane-border-lines", lines])
+            commands.append(["set-option", "-p", "-t", target, "pane-border-format", ""])
+        if child:
+            current[child] = (x, y, width, height)
+        commands.extend(geometry_changes(tree, w, h, {} if action == "resize" else current))
+    elif backing and live == {backing}:
+        tmux("kill-pane", "-t", backing)
+        return
+    plan = close_plan(tree, w, h) if tree else ""
+    commands.extend([["set-option", "-w", "-t", window, "@frame_tree", encoded],
+                     ["set-option", "-w", "-t", window, "@frame_close", plan]])
+    batch = []
+    for command in commands:
+        if batch:
+            batch.append(";")
+        batch.extend(command)
+    tmux(*batch)
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])
