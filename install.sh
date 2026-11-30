@@ -203,6 +203,8 @@ main() {
   require_macos
   ensure_homebrew
   install_packages
+  mkdir -p "$HOME/.local/libexec"
+  (cd "$REPO_DIR/tools/tmux-frames" && go build -o "$HOME/.local/libexec/tmux-frames" .)
   stow_packages
   if [ "$UPDATE_SOURCES" -eq 1 ]; then
     bash "$REPO_DIR/scripts/install_zsh_dependencies.sh" --update-sources

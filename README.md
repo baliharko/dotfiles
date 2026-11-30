@@ -29,5 +29,6 @@ Run these from `~/dotfiles` as needed.
 - `brew bundle --file=Brewfile` installs the tools and apps if you already have Homebrew.
 - `./scripts/install_zsh_dependencies.sh` installs Oh My Zsh, syntax highlighting,
   and autosuggestions. Starship comes from the Brewfile.
+- To rebuild the tmux frame helper, run `(cd tools/tmux-frames && go build -o ~/.local/libexec/tmux-frames .)`. The installer builds it automatically.
 - `./scripts/install_tmux_plugins.sh` installs TPM and the plugins from your tmux
   config. Run it after installing tmux and stowing the `tmux` package.
